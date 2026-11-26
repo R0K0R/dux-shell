@@ -1435,7 +1435,16 @@ Singleton {
             if (!Hyprland.toplevels)
                 return false;
             try {
-                return WindowModel.hyprlandWindowOnActiveWorkspace(Array.from(Hyprland.toplevels.values), Hyprland.focusedWorkspace, toplevel);
+                const toplevels = Array.from(Hyprland.toplevels.values);
+                if (WindowModel.hyprlandWindowOnActiveWorkspace(toplevels, Hyprland.focusedWorkspace, toplevel))
+                    return true;
+                // A special workspace shown over this monitor's workspace (a side
+                // dock, a scratchpad) holds the focused window just as much.
+                const special = WindowModel.hyprlandSpecialWorkspaceName(toplevels, toplevel);
+                if (!special)
+                    return false;
+                const mon = Array.from(Hyprland.monitors.values).find(m => m?.name === screenName);
+                return mon?.lastIpcObject?.specialWorkspace?.name === "special:" + special;
             } catch (e) {
                 return false;
             }
