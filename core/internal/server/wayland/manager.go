@@ -398,6 +398,24 @@ func (m *Manager) addAvailableOutput(o *wlclient.Output) {
 	m.availableOutputs = append(m.availableOutputs, o)
 }
 
+// dropAvailableOutputByID removes and releases the wl_output with this object
+// ID from availableOutputs, for an output that has no outputState to go through.
+func (m *Manager) dropAvailableOutputByID(outputID uint32) {
+	var dead *wlclient.Output
+	m.availOutputsMu.Lock()
+	m.availableOutputs = slices.DeleteFunc(m.availableOutputs, func(o *wlclient.Output) bool {
+		if o != nil && o.ID() == outputID {
+			dead = o
+			return true
+		}
+		return false
+	})
+	m.availOutputsMu.Unlock()
+	if dead != nil && !dead.IsZombie() {
+		_ = dead.Release()
+	}
+}
+
 func (m *Manager) removeAvailableOutput(o *wlclient.Output) {
 	if o == nil {
 		return
@@ -454,6 +472,15 @@ func (m *Manager) removeOutputByRegistryName(registryName uint32) {
 			_ = foundOut.output.Release()
 		}
 		m.outputs.Delete(foundID)
+	} else {
+		// No state for this output: night mode was off when it went away,
+		// and destroyControls had already emptied m.outputs. The output is
+		// still in availableOutputs, though, and the next enable builds its
+		// controls from that list -- so an output that disappeared while
+		// night mode was off (a lid-close that disables the panel, a monitor
+		// unplug) stayed there as a dead wl_output, and when it came back the
+		// new one never got a working ramp until the daemon restarted.
+		m.dropAvailableOutputByID(foundID)
 	}
 	m.publishICCState()
 
