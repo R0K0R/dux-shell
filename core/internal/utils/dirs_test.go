@@ -134,3 +134,26 @@ func TestMigrateLegacyDirs(t *testing.T) {
 		})
 	}
 }
+
+// A persisted (bind-mounted) legacy dir cannot be renamed, so the first run links the new name to it. Every later
+// run sees both names: they are one directory, and nothing in it may be removed.
+func TestMigrateLegacyDirLinkedToItselfKeepsEverything(t *testing.T) {
+	base := t.TempDir()
+	oldDir := filepath.Join(base, legacyDirName)
+	newDir := filepath.Join(base, AppDirName)
+	require.NoError(t, os.MkdirAll(filepath.Join(oldDir, "plugins"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(oldDir, "session.json"), []byte(`{"a":1}`), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(oldDir, "plugins", "x_state.json"), []byte(`{"s":[1]}`), 0o644))
+	require.NoError(t, os.Symlink(legacyDirName, newDir))
+
+	for i := 0; i < 3; i++ {
+		require.NoError(t, migrateLegacyDir(oldDir, newDir))
+	}
+
+	data, err := os.ReadFile(filepath.Join(oldDir, "session.json"))
+	require.NoError(t, err)
+	assert.Equal(t, `{"a":1}`, string(data))
+	data, err = os.ReadFile(filepath.Join(oldDir, "plugins", "x_state.json"))
+	require.NoError(t, err)
+	assert.Equal(t, `{"s":[1]}`, string(data))
+}

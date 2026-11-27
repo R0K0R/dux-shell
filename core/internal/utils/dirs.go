@@ -62,6 +62,15 @@ func migrateLegacyDir(oldDir, newDir string) error {
 		return os.Symlink(AppDirName, oldDir)
 	}
 
+	// The fallback above leaves newDir as a link to the legacy dir (a bind-mounted or persisted one cannot be
+	// renamed). Then both names are ONE directory: merging it into itself would count every file as an identical
+	// copy of itself and delete it, wiping the state on each start.
+	if oldStat, err := os.Stat(oldDir); err == nil {
+		if newStat, err := os.Stat(newDir); err == nil && os.SameFile(oldStat, newStat) {
+			return nil
+		}
+	}
+
 	if err := mergeDir(oldDir, newDir); err != nil {
 		if errors.Is(err, syscall.EXDEV) {
 			return fmt.Errorf("%s is on another filesystem, persist %s instead: %w", oldDir, newDir, err)
